@@ -13,6 +13,8 @@ import { RenderHero } from '@/heros/RenderHero'
 import { generateMeta } from '@/utilities/generateMeta'
 import PageClient from './page.client'
 import { LivePreviewListener } from '@/components/LivePreviewListener'
+import { HOME_SLUGS, isHomeSlug } from '@/utilities/homeSlug'
+import { permanentRedirect } from 'next/navigation'
 
 export async function generateStaticParams() {
   const payload = await getPayload({ config: configPromise })
@@ -29,7 +31,7 @@ export async function generateStaticParams() {
 
   const params = pages.docs
     ?.filter((doc) => {
-      return doc.slug !== 'home'
+      return !isHomeSlug(doc.slug)
     })
     .map(({ slug }) => {
       return { slug }
@@ -46,9 +48,11 @@ type Args = {
 
 export default async function Page({ params: paramsPromise }: Args) {
   const { isEnabled: draft } = await draftMode()
-  const { slug = 'home' } = await paramsPromise
+  const { slug } = await paramsPromise
   // Decode to support slugs with special characters
-  const decodedSlug = decodeURIComponent(slug)
+  const decodedSlug = slug ? decodeURIComponent(slug) : ''
+  // La portada solo vive en «/»: /inicio y /home llevan ahí
+  if (isHomeSlug(decodedSlug)) permanentRedirect('/')
   const url = '/' + decodedSlug
   let page: RequiredDataFromCollectionSlug<'pages'> | null
 
@@ -57,7 +61,7 @@ export default async function Page({ params: paramsPromise }: Args) {
   })
 
   // Remove this code once your website is seeded
-  if (!page && slug === 'home') {
+  if (!page && !decodedSlug) {
     page = homeStatic
   }
 
@@ -91,9 +95,9 @@ export default async function Page({ params: paramsPromise }: Args) {
 }
 
 export async function generateMetadata({ params: paramsPromise }: Args): Promise<Metadata> {
-  const { slug = 'home' } = await paramsPromise
+  const { slug } = await paramsPromise
   // Decode to support slugs with special characters
-  const decodedSlug = decodeURIComponent(slug)
+  const decodedSlug = slug ? decodeURIComponent(slug) : ''
   const page = await queryPageBySlug({
     slug: decodedSlug,
   })
@@ -112,11 +116,8 @@ const queryPageBySlug = cache(async ({ slug }: { slug: string }) => {
     limit: 1,
     pagination: false,
     overrideAccess: draft,
-    where: {
-      slug: {
-        equals: slug,
-      },
-    },
+    // Sin slug es la portada: la página con slug «inicio» o «home»
+    where: slug ? { slug: { equals: slug } } : { slug: { in: [...HOME_SLUGS] } },
   })
 
   return result.docs?.[0] || null
