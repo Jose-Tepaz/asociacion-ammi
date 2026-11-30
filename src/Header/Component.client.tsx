@@ -8,6 +8,7 @@ import type { Header } from '@/payload-types'
 import { CMSLink } from '@/components/Link'
 import { Logo } from '@/components/Logo/Logo'
 import { getMediaSizeUrl } from '@/utilities/getOptimizedImageUrl'
+import { esPortada } from '@/utilities/portada'
 import { cn } from '@/utilities/ui'
 
 interface HeaderClientProps {
@@ -19,7 +20,7 @@ type NavLink = NonNullable<Header['navItems']>[number]['link']
 const hrefOf = (link: NavLink) => {
   if (link.type === 'reference' && typeof link.reference?.value === 'object') {
     const { relationTo, value } = link.reference
-    return `${relationTo !== 'pages' ? `/${relationTo}` : ''}/${value.slug === 'home' ? '' : value.slug}`
+    return `${relationTo !== 'pages' ? `/${relationTo}` : ''}/${esPortada(value.slug) ? '' : value.slug}`
   }
   return link.url || ''
 }

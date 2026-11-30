@@ -4,6 +4,8 @@ import { PayloadRedirects } from '@/components/PayloadRedirects'
 import configPromise from '@payload-config'
 import { getPayload, type RequiredDataFromCollectionSlug } from 'payload'
 import { draftMode } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { esPortada, SLUGS_PORTADA } from '@/utilities/portada'
 import React, { cache } from 'react'
 import { homeStatic } from '@/endpoints/seed/home-static'
 
@@ -29,7 +31,7 @@ export async function generateStaticParams() {
 
   const params = pages.docs
     ?.filter((doc) => {
-      return doc.slug !== 'home'
+      return !esPortada(doc.slug)
     })
     .map(({ slug }) => {
       return { slug }
@@ -46,18 +48,24 @@ type Args = {
 
 export default async function Page({ params: paramsPromise }: Args) {
   const { isEnabled: draft } = await draftMode()
-  const { slug = 'home' } = await paramsPromise
+  const { slug } = await paramsPromise
   // Decode to support slugs with special characters
-  const decodedSlug = decodeURIComponent(slug)
-  const url = '/' + decodedSlug
+  const decodedSlug = slug ? decodeURIComponent(slug) : undefined
+
+  // La portada solo vive en "/": /inicio y /home llevan ahí
+  if (decodedSlug && esPortada(decodedSlug)) {
+    redirect('/')
+  }
+
+  const url = decodedSlug ? '/' + decodedSlug : '/'
   let page: RequiredDataFromCollectionSlug<'pages'> | null
 
   page = await queryPageBySlug({
     slug: decodedSlug,
   })
 
-  // Remove this code once your website is seeded
-  if (!page && slug === 'home') {
+  // Respaldo de la plantilla si la base no tiene portada
+  if (!page && !decodedSlug) {
     page = homeStatic
   }
 
@@ -91,9 +99,9 @@ export default async function Page({ params: paramsPromise }: Args) {
 }
 
 export async function generateMetadata({ params: paramsPromise }: Args): Promise<Metadata> {
-  const { slug = 'home' } = await paramsPromise
+  const { slug } = await paramsPromise
   // Decode to support slugs with special characters
-  const decodedSlug = decodeURIComponent(slug)
+  const decodedSlug = slug ? decodeURIComponent(slug) : undefined
   const page = await queryPageBySlug({
     slug: decodedSlug,
   })
@@ -101,7 +109,8 @@ export async function generateMetadata({ params: paramsPromise }: Args): Promise
   return generateMeta({ doc: page })
 }
 
-const queryPageBySlug = cache(async ({ slug }: { slug: string }) => {
+// Sin slug es la portada: se busca la página con slug "inicio" o "home"
+const queryPageBySlug = cache(async ({ slug }: { slug?: string }) => {
   const { isEnabled: draft } = await draftMode()
 
   const payload = await getPayload({ config: configPromise })
@@ -109,15 +118,21 @@ const queryPageBySlug = cache(async ({ slug }: { slug: string }) => {
   const result = await payload.find({
     collection: 'pages',
     draft,
-    limit: 1,
+    limit: SLUGS_PORTADA.length,
     pagination: false,
     overrideAccess: draft,
     where: {
-      slug: {
-        equals: slug,
-      },
+      slug: slug ? { equals: slug } : { in: SLUGS_PORTADA },
     },
   })
 
-  return result.docs?.[0] || null
+  const docs = result.docs || []
+  if (slug) return docs[0] || null
+
+  // Si existieran las dos, gana la del primer slug de la lista ("inicio")
+  for (const portada of SLUGS_PORTADA) {
+    const doc = docs.find((d) => d.slug === portada)
+    if (doc) return doc
+  }
+  return null
 })

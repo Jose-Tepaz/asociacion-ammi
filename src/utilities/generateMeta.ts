@@ -4,6 +4,7 @@ import type { Media, Page, Post, Config } from '../payload-types'
 
 import { defaultDescription, mergeOpenGraph } from './mergeOpenGraph'
 import { getServerSideURL } from './getURL'
+import { esPortada } from './portada'
 
 const getImageURL = (image?: Media | Config['db']['defaultIDType'] | null) => {
   const serverUrl = getServerSideURL()
@@ -29,7 +30,7 @@ export const generateMeta = async (args: {
   const siteTitle = 'AMMI · Alianza de Mujeres y Mujeres Indígenas por el Acceso a la Justicia'
   // El inicio lleva el nombre completo; las demás páginas y publicaciones, su propio título.
   // Si en el SEO del admin no se escribió título, se usa el de la página o publicación.
-  const isHome = doc?.slug === 'home'
+  const isHome = esPortada(doc?.slug)
   const pageTitle = doc?.meta?.title || (isHome ? '' : doc?.title)
   const title = pageTitle ? pageTitle + ' · AMMI' : siteTitle
 
